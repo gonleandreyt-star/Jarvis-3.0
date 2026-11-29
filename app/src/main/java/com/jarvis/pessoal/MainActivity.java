@@ -327,6 +327,20 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       falar(acao);
       return;
     }
+    if (Informacoes.reconhece(texto)) {
+      ocupado = true;
+      setStatus("Buscando…");
+      new Thread(() -> {
+        String info = Informacoes.responder(this, texto);
+        ui.post(() -> {
+          ocupado = false;
+          setStatus(PRONTO);
+          balao(info, false, false);
+          falar(info);
+        });
+      }).start();
+      return;
+    }
     try {
       historico.put(new JSONObject().put("role", "user").put("content", texto));
     } catch (JSONException ignorado) {
@@ -463,4 +477,5 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   private void falar(String texto) {
     if (ttsPronto) tts.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
   }
-}
+            }
+          
