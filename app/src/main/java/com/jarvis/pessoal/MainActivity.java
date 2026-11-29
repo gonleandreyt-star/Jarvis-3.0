@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -54,6 +55,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   // ------------------------------------
 
   private static final int REQ_VOZ = 7;
+  private static final int REQ_RESPOSTA = 8;
   private static final String PRONTO = "Toque no reator para falar";
 
   private final Handler ui = new Handler(Looper.getMainLooper());
@@ -63,6 +65,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   private JSONArray historico = new JSONArray();
   private Tela tela;
   private boolean ocupado = false;
+  private String respondendoPara = null;
 
   @Override
   protected void onCreate(Bundle estado) {
@@ -75,7 +78,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     setContentView(tela.raiz);
     setStatus(PRONTO);
     saudar();
-    if (chave().isEmpty()) {
+    if (AvisoService.RESPONDER.equals(getIntent().getAction())) {
+      ui.postDelayed(() -> perguntarResposta(getIntent()), 600);
+    } else if (chave().isEmpty()) {
       pedirChave();
     } else {
       ui.postDelayed(this::ouvir, 700);
@@ -86,6 +91,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
     if (Intent.ACTION_ASSIST.equals(intent.getAction())) ouvir();
+    else if (AvisoService.RESPONDER.equals(intent.getAction())) perguntarResposta(intent);
   }
 
   @Override
@@ -176,9 +182,55 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
   }
 
+  // ---------- RESPONDER MENSAGENS POR VOZ ----------
+  private void perguntarResposta(Intent it) {
+    String quem = it.getStringExtra("quem");
+    if (quem == null) return;
+    if (Build.VERSION.SDK_INT >= 27) {
+      setShowWhenLocked(true);
+      setTurnScreenOn(true);
+    }
+    respondendoPara = quem;
+    if (tts != null) tts.stop();
+    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+    i.putExtra(RecognizerIntent.EXTRA_PROMPT, "O que respondo para " + quem + "?");
+    try {
+      startActivityForResult(i, REQ_RESPOSTA);
+      setStatus("Resposta para " + quem);
+      tela.reator.estado(Reator.OUVINDO);
+    } catch (Exception e) {
+      setStatus("Reconhecimento de voz indisponível.");
+    }
+  }
+
+  private void terminarResposta(int resultado, Intent dados) {
+    setStatus(PRONTO);
+    tela.reator.estado(Reator.PARADO);
+    if (resultado != RESULT_OK || dados == null || respondendoPara == null) return;
+    ArrayList<String> r = dados.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+    if (r == null || r.isEmpty()) return;
+    String texto = r.get(0).trim();
+    String fala;
+    if (AvisoService.cancelou(texto)) {
+      fala = "Certo, senhor, não respondi " + respondendoPara + ".";
+    } else {
+      balao("Para " + respondendoPara + ": " + texto, true, false);
+      fala = AvisoService.responder(this, respondendoPara, texto);
+    }
+    respondendoPara = null;
+    balao(fala, false, false);
+    falar(fala);
+  }
+
   @Override
   protected void onActivityResult(int pedido, int resultado, Intent dados) {
     super.onActivityResult(pedido, resultado, dados);
+    if (pedido == REQ_RESPOSTA) {
+      terminarResposta(resultado, dados);
+      return;
+    }
     if (pedido != REQ_VOZ) return;
     setStatus(PRONTO);
     tela.reator.estado(Reator.PARADO);
@@ -204,6 +256,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
     if (tts != null) tts.stop();
     balao(texto, true, false);
+    String mensagem = AvisoService.comando(this, texto);
+    if (mensagem != null) {
+      balao(mensagem, false, false);
+      falar(mensagem);
+      return;
+    }
     String acao = Abridor.tentar(this, texto);
     if (acao != null) {
       balao(acao, false, false);
