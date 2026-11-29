@@ -78,6 +78,10 @@ jobs:
               <queries>
                   <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
                   <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LAUNCHER" />
+                  </intent>
               </queries>
               <application
                   android:label="JARVIS"
@@ -216,6 +220,73 @@ jobs:
           }
           EOF
 
+          cat > app/src/main/java/com/jarvis/pessoal/Abridor.java <<'EOF'
+          package com.jarvis.pessoal;
+
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.content.pm.ResolveInfo;
+
+          import java.text.Normalizer;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.regex.Matcher;
+          import java.util.regex.Pattern;
+
+          // Entende pedidos como "abre o WhatsApp" e abre o app no celular
+          public class Abridor {
+              private static final Pattern PEDIDO = Pattern.compile(
+                  "^(?:jarvis[,\\s]+)?(?:por favor[,\\s]+)?"
+                  + "(?:abre|abra|abrir|abri|inicia|inicie|iniciar|executa|execute|entra no|entra na|entre no|entre na)\\s+"
+                  + "(?:o |a |os |as )?(?:app |aplicativo )?(?:do |da )?(.+?)"
+                  + "(?:\\s+pra mim|\\s+por favor)?[.!?]*$");
+
+              static String normalizar(String s) {
+                  String semAcento = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+                  return semAcento.toLowerCase(Locale.ROOT).trim();
+              }
+
+              /** Devolve a resposta falada se era um pedido para abrir app; senão, null. */
+              static String tentar(Context c, String fala) {
+                  Matcher m = PEDIDO.matcher(normalizar(fala));
+                  if (!m.find()) return null;
+                  String nome = m.group(1).trim();
+                  if (nome.isEmpty()) return null;
+                  String alvo = nome.replace(" ", "");
+
+                  PackageManager pm = c.getPackageManager();
+                  Intent inicio = new Intent(Intent.ACTION_MAIN);
+                  inicio.addCategory(Intent.CATEGORY_LAUNCHER);
+                  List<ResolveInfo> apps = pm.queryIntentActivities(inicio, 0);
+
+                  ResolveInfo melhor = null;
+                  String nomeMelhor = "";
+                  int nota = 0;
+                  for (ResolveInfo r : apps) {
+                      String rotulo = r.loadLabel(pm).toString();
+                      String chave = normalizar(rotulo).replace(" ", "");
+                      int n = 0;
+                      if (chave.equals(alvo)) n = 3;
+                      else if (chave.startsWith(alvo)) n = 2;
+                      else if (chave.contains(alvo) || (chave.length() >= 4 && alvo.contains(chave))) n = 1;
+                      if (n > nota) {
+                          nota = n;
+                          melhor = r;
+                          nomeMelhor = rotulo;
+                      }
+                  }
+                  if (melhor == null) return "Não encontrei nenhum app chamado " + nome + ", senhor.";
+
+                  Intent abrir = pm.getLaunchIntentForPackage(melhor.activityInfo.packageName);
+                  if (abrir == null) return "Não consegui abrir " + nomeMelhor + ", senhor.";
+                  abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  c.startActivity(abrir);
+                  return "Abrindo " + nomeMelhor + ", senhor.";
+              }
+          }
+          EOF
+
       - name: Montar o APK
         run: |
           gradle assembleDebug --no-daemon --stacktrace
@@ -234,4 +305,3 @@ jobs:
           name: JARVIS versão ${{ github.run_number }}
           files: JARVIS.apk
           make_latest: true
-          
