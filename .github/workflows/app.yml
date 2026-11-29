@@ -64,11 +64,18 @@ jobs:
                   versionCode 1
                   versionName '1.0'
               }
+              packagingOptions {
+                  jniLibs { useLegacyPackaging true }
+              }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
               }
           }
+              dependencies {
+                  implementation 'net.java.dev.jna:jna:5.18.1@aar'
+                  implementation 'com.alphacephei:vosk-android:0.3.75@aar'
+              }
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -80,6 +87,10 @@ jobs:
               <uses-permission android:name="android.permission.CAMERA" />
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <queries>
                   <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
                   <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
@@ -137,6 +148,10 @@ jobs:
                           <action android:name="android.service.notification.NotificationListenerService" />
                       </intent-filter>
                   </service>
+                  <service
+                      android:name=".Escuta"
+                      android:exported="false"
+                      android:foregroundServiceType="microphone" />
                   <service
                       android:name=".AssistRecognitionService"
                       android:exported="true">
@@ -313,6 +328,14 @@ jobs:
           }
           EOF
 
+
+      - name: Baixar o modelo de voz em português (Vosk)
+        run: |
+          curl -L --fail -o modelo.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
+          unzip -q modelo.zip
+          mkdir -p app/src/main/assets
+          rm -rf app/src/main/assets/modelo-pt
+          mv vosk-model-small-pt-0.3 app/src/main/assets/modelo-pt
 
       - name: Montar o APK
         run: |
