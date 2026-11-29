@@ -35,9 +35,11 @@ import java.util.regex.Pattern;
 public class Escuta extends Service implements RecognitionListener {
   static final String ACORDAR = "com.jarvis.pessoal.ACORDAR";
   private static final String PAUSAR = "pausar", RETOMAR = "retomar", DESLIGAR = "desligar";
-  // jeitos como o reconhecedor em português costuma "ouvir" a palavra Jarvis
-  private static final String[] PALAVRAS = {"jarvis", "jarves", "jarvas", "jarbas", "javis", "jarvi", "jabis",
-      "djarvis", "garvis", "harvis", "jarviz"};
+  // O modelo em português não conhece "Jarvis". Então ele só pode escolher entre estas palavras
+  // parecidas (ou "[unk]" = outra coisa). Quando você fala "Jarvis", ele cai numa delas.
+  private static final String GRAMATICA =
+      "[\"jarvis\", \"jarbas\", \"jarra\", \"jarro\", \"já vi\", \"já vis\", \"ei jarbas\", \"[unk]\"]";
+  private static final String[] PALAVRAS = {"jarvis", "jarbas", "jarra", "jarro", "ja vi", "ja vis", "javi", "jarves", "jarvas"};
   private static final Pattern LIGAR = Pattern.compile(
       "\\b(ativ|lig)\\w*\\s+(o |a )?(modo )?(escuta|escutar)\\b|\\bfica (me )?escutando\\b");
   private static final Pattern DESLIGA = Pattern.compile(
@@ -167,7 +169,7 @@ public class Escuta extends Service implements RecognitionListener {
   private void ouvir() {
     if (modelo == null || pausada || escuta != null) return;
     try {
-      escuta = new SpeechService(new Recognizer(modelo, 16000.0f), 16000.0f);
+      escuta = new SpeechService(new Recognizer(modelo, 16000.0f, GRAMATICA), 16000.0f);
       escuta.startListening(this);
     } catch (Exception e) {
       escuta = null;
@@ -184,7 +186,8 @@ public class Escuta extends Service implements RecognitionListener {
   }
 
   private void verificar(String json) {
-    String t = Abridor.normalizar(json.replaceAll("\"(partial|text)\"\\s*:", " ").replaceAll("[{}\"]", " ")).trim();
+    String t = Abridor.normalizar(json.replaceAll("\"(partial|text)\"\\s*:", " ").replaceAll("[{}\"]", " ")
+        .replace("[unk]", " ")).replaceAll("\\s+", " ").trim();
     if (t.isEmpty()) return;
     prefs(this).edit().putString("escuta_ouviu", t).apply();
     for (String p : PALAVRAS) {
