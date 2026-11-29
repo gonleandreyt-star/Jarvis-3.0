@@ -278,6 +278,27 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       falar(mensagem);
       return;
     }
+    if (Localizacao.reconhece(this, texto)) {
+      if (Localizacao.semPermissao(this)) {
+        String aviso = "Preciso da permissão de localização, senhor. Autorize e peça de novo.";
+        balao(aviso, false, false);
+        falar(aviso);
+        return;
+      }
+      ocupado = true;
+      setStatus("Localizando…");
+      tela.reator.estado(Reator.PENSANDO);
+      new Thread(() -> {
+        String onde = Localizacao.responder(this, texto);
+        ui.post(() -> {
+          ocupado = false;
+          setStatus(PRONTO);
+          balao(onde, false, false);
+          falar(onde);
+        });
+      }).start();
+      return;
+    }
     String acao = Abridor.tentar(this, texto);
     if (acao != null) {
       balao(acao, false, false);
