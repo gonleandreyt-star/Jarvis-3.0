@@ -68,6 +68,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   private JSONArray historico = new JSONArray();
   private Tela tela;
   private boolean ocupado = false;
+  private boolean avisouVoz = false;
   private String respondendoPara = null;
 
   @Override
@@ -102,6 +103,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   protected void onResume() {
     super.onResume();
     if (tela != null) tela.atualizarClima(false);
+    Escuta.garantir(this);
   }
 
   @Override
@@ -131,7 +133,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   }
 
   void novaConversa() {
-    if (tts != null) tts.stop();
+    pararFala();
     tela.reator.estado(Reator.PARADO);
     historico = new JSONArray();
     tela.limpar();
@@ -161,6 +163,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         prefs.edit().putString("chave", entrada.getText().toString().trim()).apply();
         setStatus("Chave salva. " + PRONTO);
       })
+      .setNeutralButton("Voz", (d, w) -> Voz.configurar(this))
       .setNegativeButton("Cancelar", null)
       .show();
   }
@@ -172,12 +175,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       pedirChave();
       return;
     }
-    if (tts != null) tts.stop();
+    pararFala();
     Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
     i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
     i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
     i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Pode falar, senhor");
     try {
+      Escuta.pausar(this);
       startActivityForResult(i, REQ_VOZ);
       setStatus("Ouvindo…");
       tela.reator.estado(Reator.OUVINDO);
@@ -189,7 +193,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   // Botão do celular, botão do fone Bluetooth ou "comando de voz"
   private boolean chamadoDeVoz(Intent it) {
     String a = it.getAction();
-    boolean voz = Intent.ACTION_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)
+    boolean voz = Intent.ACTION_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a) || Escuta.ACORDAR.equals(a)
         || "android.speech.action.VOICE_SEARCH_HANDS_FREE".equals(a);
     if (voz && Build.VERSION.SDK_INT >= 27) {
       setShowWhenLocked(true);
@@ -207,12 +211,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       setTurnScreenOn(true);
     }
     respondendoPara = quem;
-    if (tts != null) tts.stop();
+    pararFala();
     Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
     i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
     i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
     i.putExtra(RecognizerIntent.EXTRA_PROMPT, "O que respondo para " + quem + "?");
     try {
+      Escuta.pausar(this);
       startActivityForResult(i, REQ_RESPOSTA);
       setStatus("Resposta para " + quem);
       tela.reator.estado(Reator.OUVINDO);
@@ -243,6 +248,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   @Override
   protected void onActivityResult(int pedido, int resultado, Intent dados) {
     super.onActivityResult(pedido, resultado, dados);
+    Escuta.retomar(this);
     if (pedido == REQ_RESPOSTA) {
       terminarResposta(resultado, dados);
       return;
@@ -270,8 +276,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       pedirChave();
       return;
     }
-    if (tts != null) tts.stop();
+    pararFala();
     balao(texto, true, false);
+    String escuta = Escuta.comando(this, texto);
+    if (escuta != null) {
+      balao(escuta, false, false);
+      falar(escuta);
+      return;
+    }
     String mensagem = AvisoService.comando(this, texto);
     if (mensagem != null) {
       balao(mensagem, false, false);
@@ -460,6 +472,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     if (s != TextToSpeech.SUCCESS) return;
     int r = tts.setLanguage(new Locale("pt", "BR"));
     ttsPronto = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+    tts.setPitch(0.85f); // voz mais grave, estilo Jarvis
+    tts.setSpeechRate(0.95f); // fala calma
     tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
       @Override
       public void onStart(String id) {
@@ -477,7 +491,27 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     });
   }
 
+  private void pararFala() {
+    if (tts != null) tts.stop();
+    Voz.parar();
+  }
+
   private void falar(String texto) {
+    if (!Voz.ativa(this)) {
+      falarGoogle(texto);
+      return;
+    }
+    tela.reator.estado(Reator.FALANDO);
+    Voz.falar(this, texto, () -> tela.reator.estado(Reator.PARADO), motivo -> {
+      if (!avisouVoz) {
+        avisouVoz = true;
+        balao("Voz do ElevenLabs indisponível (" + motivo + "). Usando a voz do Google.", false, true);
+      }
+      falarGoogle(texto);
+    });
+  }
+
+  private void falarGoogle(String texto) {
     if (!ttsPronto) {
       tela.reator.estado(Reator.PARADO);
       return;
