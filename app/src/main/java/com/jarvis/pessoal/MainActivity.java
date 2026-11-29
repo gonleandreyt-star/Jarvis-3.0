@@ -299,6 +299,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       }).start();
       return;
     }
+    String musica = Musica.tentar(this, texto);
+    if (musica != null) {
+      balao(musica, false, false);
+      falar(musica);
+      return;
+    }
     String acao = Abridor.tentar(this, texto);
     if (acao != null) {
       balao(acao, false, false);
