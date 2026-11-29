@@ -47,7 +47,7 @@ public class AvisoService extends NotificationListenerService implements TextToS
   private static final Pattern COM_NOME = Pattern.compile(V + "\\s+(?:pro|pra|para|ao|a)\\s+(?:o |a )?(.+?)[:,]?\\s+(?:dizendo|falando|que)\\s+(.+)$");
   private static final Pattern SEM_NOME = Pattern.compile("^(?:jarvis[,\\s]+)?(?:responde|responda|responder)[:,]?\\s+(?:dizendo|falando|que)\\s+(.+)$");
   private static final Pattern LER = Pattern.compile("\\b(quem (me )?mandou mensage|le (as )?(minhas )?mensagens|ultimas mensagens|tem mensage|chegou mensage)");
-  private static final Pattern MODO = Pattern.compile("\\b(ativa|ative|liga|ligue|desativa|desative|desliga|desligue)\\s+(?:as |a )?respostas? por voz");
+  private static final Pattern MODO = Pattern.compile("\\b(ativar|ativa|ative|ligar|liga|ligue|desativar|desativa|desative|desligar|desliga|desligue)\\s+(?:as |a )?(?:respostas?|responder) (?:por|com|de) voz");
   private static final Pattern CANCELA = Pattern.compile("^(nada|nao|ignora|ignore|deixa|cancela|cancelar|depois|agora nao|nao responde)\\b.*");
 
   private TextToSpeech tts;
