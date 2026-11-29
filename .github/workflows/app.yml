@@ -75,6 +75,9 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+              <uses-permission android:name="android.permission.READ_CONTACTS" />
+              <uses-permission android:name="android.permission.CAMERA" />
               <queries>
                   <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
                   <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
@@ -258,6 +261,10 @@ jobs:
 
               /** Devolve a resposta falada se era um pedido para abrir app; senão, null. */
               static String tentar(Context c, String fala) {
+                  String comando = Comandos.tentar(c, fala);
+                  if (comando != null) return comando;
+                  String alarme = Despertador.tentar(c, fala);
+                  if (alarme != null) return alarme;
                   Matcher m = PEDIDO.matcher(normalizar(fala));
                   if (!m.find()) return null;
                   String nome = m.group(1).trim();
@@ -408,3 +415,4 @@ jobs:
           name: JARVIS versão ${{ github.run_number }}
           files: JARVIS.apk
           make_latest: true
+          
