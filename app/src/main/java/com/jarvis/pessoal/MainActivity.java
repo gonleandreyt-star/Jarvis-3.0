@@ -51,7 +51,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     + "Homem de Ferro: educado, prestativo, com um leve toque de humor britânico, e chama "
     + "o usuário de senhor. Responda sempre em português do Brasil. Suas respostas serão "
     + "faladas em voz alta, então seja breve (1 a 3 frases), natural, sem listas, "
-    + "markdown, emojis ou símbolos.";
+    + "markdown, emojis ou símbolos. Você NÃO consegue fazer nada no celular por conta própria: ações como "
+      + "ligar a lanterna, mandar mensagens ou mudar configurações são feitas por comandos do aplicativo, não por você. "
+      + "Nunca diga que fez, ativou ou configurou algo. Se pedirem uma ação que você não consegue fazer, diga que ainda "
+      + "não sabe fazer isso.";
   // ------------------------------------
 
   private static final int REQ_VOZ = 7;
@@ -78,6 +81,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     setContentView(tela.raiz);
     setStatus(PRONTO);
     saudar();
+    chamadoDeVoz(getIntent());
     if (AvisoService.RESPONDER.equals(getIntent().getAction())) {
       ui.postDelayed(() -> perguntarResposta(getIntent()), 600);
     } else if (chave().isEmpty()) {
@@ -90,7 +94,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   @Override
   protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
-    if (Intent.ACTION_ASSIST.equals(intent.getAction())) ouvir();
+    if (chamadoDeVoz(intent)) ouvir();
     else if (AvisoService.RESPONDER.equals(intent.getAction())) perguntarResposta(intent);
   }
 
@@ -180,6 +184,18 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     } catch (Exception e) {
       setStatus("Reconhecimento de voz indisponível. Instale ou atualize o app Google.");
     }
+  }
+
+  // Botão do celular, botão do fone Bluetooth ou "comando de voz"
+  private boolean chamadoDeVoz(Intent it) {
+    String a = it.getAction();
+    boolean voz = Intent.ACTION_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)
+        || "android.speech.action.VOICE_SEARCH_HANDS_FREE".equals(a);
+    if (voz && Build.VERSION.SDK_INT >= 27) {
+      setShowWhenLocked(true);
+      setTurnScreenOn(true);
+    }
+    return voz;
   }
 
   // ---------- RESPONDER MENSAGENS POR VOZ ----------
