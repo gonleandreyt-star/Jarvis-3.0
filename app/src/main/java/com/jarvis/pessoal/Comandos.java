@@ -137,18 +137,28 @@ public class Comandos {
 
   // ---------- lanterna, volume e modo ----------
   private static String lanterna(Context c, boolean ligar) {
+    if (c.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+      if (c instanceof Activity) ((Activity) c).requestPermissions(new String[]{Manifest.permission.CAMERA}, 8);
+      return "Preciso da permissão de câmera para usar a lanterna, senhor. Ela não liga a câmera, só a luz. Autorize e peça de novo.";
+    }
     try {
       CameraManager cm = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
+      String escolhida = null;
       for (String id : cm.getCameraIdList()) {
-        Boolean flash = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-        if (Boolean.TRUE.equals(flash)) {
-          cm.setTorchMode(id, ligar);
-          return ligar ? "Lanterna ligada, senhor." : "Lanterna desligada, senhor.";
+        CameraCharacteristics info = cm.getCameraCharacteristics(id);
+        if (!Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) continue;
+        Integer lado = info.get(CameraCharacteristics.LENS_FACING);
+        if (lado != null && lado == CameraCharacteristics.LENS_FACING_BACK) {
+          escolhida = id; // prefere a lanterna de trás
+          break;
         }
+        if (escolhida == null) escolhida = id;
       }
-      return "Este celular não tem lanterna, senhor.";
+      if (escolhida == null) return "Este celular não tem lanterna, senhor.";
+      cm.setTorchMode(escolhida, ligar);
+      return ligar ? "Lanterna ligada, senhor." : "Lanterna desligada, senhor.";
     } catch (Exception e) {
-      return "Não consegui mexer na lanterna, senhor.";
+      return "Não consegui mexer na lanterna, senhor. Se a câmera estiver aberta em outro app, feche e tente de novo.";
     }
   }
 
