@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -53,11 +54,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   // ------------------------------------
 
   private static final int REQ_VOZ = 7;
-  private static final int CIANO = Color.parseColor("#4FD8FF");
-  private static final int FUNDO = Color.parseColor("#04080F");
-  private static final int PAINEL = Color.parseColor("#0A1422");
-  private static final int BORDA = Color.parseColor("#16304A");
-  private static final int AZUL_USUARIO = Color.parseColor("#12324D");
   private static final String PRONTO = "Toque no reator para falar";
 
   private final Handler ui = new Handler(Looper.getMainLooper());
@@ -65,10 +61,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   private TextToSpeech tts;
   private boolean ttsPronto = false;
   private JSONArray historico = new JSONArray();
-  private LinearLayout conversa;
-  private ScrollView rolagem;
-  private TextView status;
-  private EditText campo;
+  private Tela tela;
   private boolean ocupado = false;
 
   @Override
@@ -76,9 +69,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     super.onCreate(estado);
     prefs = getSharedPreferences("jarvis", MODE_PRIVATE);
     tts = new TextToSpeech(this, this);
-    getWindow().setStatusBarColor(FUNDO);
-    getWindow().setNavigationBarColor(FUNDO);
-    montarTela();
+    getWindow().setStatusBarColor(Tela.FUNDO);
+    getWindow().setNavigationBarColor(Tela.FUNDO);
+    tela = new Tela(this);
+    setContentView(tela.raiz);
+    setStatus(PRONTO);
     saudar();
     if (chave().isEmpty()) {
       pedirChave();
@@ -94,6 +89,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   }
 
   @Override
+  protected void onResume() {
+    super.onResume();
+    if (tela != null) tela.atualizarClima(false);
+  }
+
+  @Override
   protected void onDestroy() {
     if (tts != null) {
       tts.stop();
@@ -102,148 +103,28 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     super.onDestroy();
   }
 
-  // ---------- TELA ----------
+  // ---------- TELA (o visual fica em Tela.java) ----------
   private int dp(int v) {
-    return Math.round(v * getResources().getDisplayMetrics().density);
-  }
-
-  private GradientDrawable fundoArredondado(int cor, int raio, int borda) {
-    GradientDrawable g = new GradientDrawable();
-    g.setColor(cor);
-    g.setCornerRadius(dp(raio));
-    if (borda != 0) g.setStroke(dp(1), borda);
-    return g;
-  }
-
-  private Button botaoPequeno(String texto, View.OnClickListener acao) {
-    Button b = new Button(this);
-    b.setText(texto);
-    b.setAllCaps(false);
-    b.setTextColor(Color.parseColor("#8FB3C9"));
-    b.setTextSize(14);
-    b.setBackground(fundoArredondado(Color.TRANSPARENT, 22, BORDA));
-    b.setStateListAnimator(null);
-    b.setOnClickListener(acao);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
-    lp.leftMargin = dp(8);
-    b.setLayoutParams(lp);
-    return b;
-  }
-
-  private void montarTela() {
-    LinearLayout raiz = new LinearLayout(this);
-    raiz.setOrientation(LinearLayout.VERTICAL);
-    raiz.setBackgroundColor(FUNDO);
-    raiz.setPadding(dp(16), dp(16), dp(16), dp(12));
-
-    LinearLayout topo = new LinearLayout(this);
-    topo.setGravity(Gravity.CENTER_VERTICAL);
-    TextView titulo = new TextView(this);
-    titulo.setText("J.A.R.V.I.S.");
-    titulo.setTextColor(Color.parseColor("#E6F6FF"));
-    titulo.setTextSize(26);
-    titulo.setTypeface(Typeface.DEFAULT_BOLD);
-    titulo.setLetterSpacing(0.08f);
-    topo.addView(titulo, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-    topo.addView(botaoPequeno("Nova conversa", v -> novaConversa()));
-    topo.addView(botaoPequeno("Chave", v -> pedirChave()));
-    raiz.addView(topo);
-
-    Button reator = new Button(this);
-    GradientDrawable g = new GradientDrawable();
-    g.setShape(GradientDrawable.OVAL);
-    g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-    g.setGradientRadius(dp(95));
-    g.setColors(new int[]{Color.WHITE, CIANO, Color.parseColor("#0B2036")});
-    g.setStroke(dp(6), CIANO);
-    reator.setBackground(g);
-    reator.setStateListAnimator(null);
-    reator.setText("FALAR");
-    reator.setTextColor(Color.parseColor("#03121C"));
-    reator.setTextSize(18);
-    reator.setTypeface(Typeface.DEFAULT_BOLD);
-    reator.setOnClickListener(v -> ouvir());
-    LinearLayout.LayoutParams lpReator = new LinearLayout.LayoutParams(dp(170), dp(170));
-    lpReator.gravity = Gravity.CENTER_HORIZONTAL;
-    lpReator.topMargin = dp(20);
-    raiz.addView(reator, lpReator);
-
-    status = new TextView(this);
-    status.setText(PRONTO);
-    status.setTextColor(CIANO);
-    status.setTextSize(16);
-    status.setGravity(Gravity.CENTER);
-    status.setPadding(0, dp(12), 0, dp(12));
-    raiz.addView(status);
-
-    rolagem = new ScrollView(this);
-    conversa = new LinearLayout(this);
-    conversa.setOrientation(LinearLayout.VERTICAL);
-    rolagem.addView(conversa);
-    raiz.addView(rolagem, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-
-    LinearLayout barra = new LinearLayout(this);
-    barra.setGravity(Gravity.CENTER_VERTICAL);
-    barra.setPadding(0, dp(10), 0, 0);
-    campo = new EditText(this);
-    campo.setHint("Ou digite aqui…");
-    campo.setHintTextColor(Color.parseColor("#6F8FA4"));
-    campo.setTextColor(Color.parseColor("#E6F6FF"));
-    campo.setTextSize(16);
-    campo.setSingleLine(true);
-    campo.setImeOptions(EditorInfo.IME_ACTION_SEND);
-    campo.setPadding(dp(18), 0, dp(18), 0);
-    campo.setBackground(fundoArredondado(PAINEL, 24, BORDA));
-    campo.setOnEditorActionListener((v, acao, ev) -> {
-      enviarCampo();
-      return true;
-    });
-    barra.addView(campo, new LinearLayout.LayoutParams(0, dp(48), 1));
-    Button enviar = new Button(this);
-    enviar.setText("Enviar");
-    enviar.setAllCaps(false);
-    enviar.setTextColor(Color.parseColor("#03121C"));
-    enviar.setTypeface(Typeface.DEFAULT_BOLD);
-    enviar.setBackground(fundoArredondado(CIANO, 24, 0));
-    enviar.setStateListAnimator(null);
-    enviar.setOnClickListener(v -> enviarCampo());
-    LinearLayout.LayoutParams lpEnviar = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48));
-    lpEnviar.leftMargin = dp(8);
-    barra.addView(enviar, lpEnviar);
-    raiz.addView(barra);
-
-    setContentView(raiz);
+    return tela.dp(v);
   }
 
   private void balao(String texto, boolean doUsuario, boolean erro) {
-    TextView tv = new TextView(this);
-    tv.setText(doUsuario ? texto : "JARVIS\n" + texto);
-    tv.setTextColor(Color.parseColor("#E6F6FF"));
-    tv.setTextSize(16);
-    tv.setMaxWidth(dp(290));
-    tv.setPadding(dp(14), dp(10), dp(14), dp(10));
-    tv.setBackground(fundoArredondado(doUsuario ? AZUL_USUARIO : PAINEL, 14,
-      doUsuario ? 0 : (erro ? Color.parseColor("#E0382F") : BORDA)));
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-      LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-    lp.gravity = doUsuario ? Gravity.END : Gravity.START;
-    lp.topMargin = dp(8);
-    conversa.addView(tv, lp);
-    rolagem.post(() -> rolagem.fullScroll(View.FOCUS_DOWN));
+    tela.balao(texto, doUsuario, erro);
   }
 
   private void setStatus(String t) {
-    status.setText(t);
+    tela.status(t);
   }
 
   private void saudar() {
     balao("Olá, senhor. JARVIS online. Em que posso ajudar?", false, false);
   }
 
-  private void novaConversa() {
+  void novaConversa() {
     if (tts != null) tts.stop();
+    tela.reator.estado(Reator.PARADO);
     historico = new JSONArray();
-    conversa.removeAllViews();
+    tela.limpar();
     saudar();
     setStatus(PRONTO);
   }
@@ -253,7 +134,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     return prefs.getString("chave", "");
   }
 
-  private void pedirChave() {
+  void pedirChave() {
     EditText entrada = new EditText(this);
     entrada.setHint("AIza...");
     entrada.setSingleLine(true);
@@ -275,7 +156,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   }
 
   // ---------- OUVIR ----------
-  private void ouvir() {
+  void ouvir() {
     if (ocupado) return;
     if (chave().isEmpty()) {
       pedirChave();
@@ -289,6 +170,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     try {
       startActivityForResult(i, REQ_VOZ);
       setStatus("Ouvindo…");
+      tela.reator.estado(Reator.OUVINDO);
     } catch (Exception e) {
       setStatus("Reconhecimento de voz indisponível. Instale ou atualize o app Google.");
     }
@@ -299,20 +181,21 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     super.onActivityResult(pedido, resultado, dados);
     if (pedido != REQ_VOZ) return;
     setStatus(PRONTO);
+    tela.reator.estado(Reator.PARADO);
     if (resultado != RESULT_OK || dados == null) return;
     ArrayList<String> r = dados.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
     if (r != null && !r.isEmpty()) enviar(r.get(0));
   }
 
-  private void enviarCampo() {
-    String t = campo.getText().toString();
+  void enviarCampo() {
+    String t = tela.campo.getText().toString();
     if (t.trim().isEmpty() || ocupado) return;
-    campo.setText("");
+    tela.campo.setText("");
     enviar(t);
   }
 
   // ---------- PENSAR ----------
-  private void enviar(String bruto) {
+  void enviar(String bruto) {
     final String texto = bruto.trim();
     if (texto.isEmpty() || ocupado) return;
     if (chave().isEmpty()) {
@@ -330,6 +213,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     if (Informacoes.reconhece(texto)) {
       ocupado = true;
       setStatus("Buscando…");
+      tela.reator.estado(Reator.PENSANDO);
       new Thread(() -> {
         String info = Informacoes.responder(this, texto);
         ui.post(() -> {
@@ -337,6 +221,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
           setStatus(PRONTO);
           balao(info, false, false);
           falar(info);
+          tela.atualizarClima(true);
         });
       }).start();
       return;
@@ -348,6 +233,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
     ocupado = true;
     setStatus("Processando…");
+    tela.reator.estado(Reator.PENSANDO);
     final String k = chave();
     final JSONArray mensagens = recorte();
     new Thread(() -> {
@@ -380,6 +266,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       falar(fala);
     } else {
       if (historico.length() > 0) historico.remove(historico.length() - 1);
+      tela.reator.estado(Reator.PARADO);
       balao(erro, false, true);
     }
   }
@@ -472,10 +359,29 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     if (s != TextToSpeech.SUCCESS) return;
     int r = tts.setLanguage(new Locale("pt", "BR"));
     ttsPronto = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+    tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+      @Override
+      public void onStart(String id) {
+      }
+
+      @Override
+      public void onDone(String id) {
+        ui.post(() -> tela.reator.estado(Reator.PARADO));
+      }
+
+      @Override
+      public void onError(String id) {
+        ui.post(() -> tela.reator.estado(Reator.PARADO));
+      }
+    });
   }
 
   private void falar(String texto) {
-    if (ttsPronto) tts.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
+    if (!ttsPronto) {
+      tela.reator.estado(Reator.PARADO);
+      return;
+    }
+    tela.reator.estado(Reator.FALANDO);
+    tts.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
   }
-            }
-          
+}
